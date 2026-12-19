@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="bn"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#087f83"><title>JOS | Admin Panel</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f7f9;color:#18334b;font-family:Arial,"Noto Sans Bengali",sans-serif}
+header{background:linear-gradient(120deg,#087f83,#102b46);color:#fff;padding:17px 20px;display:flex;justify-content:space-between;align-items:center}
+.brand{font-weight:800}.shell{max-width:1100px;margin:24px auto;padding:0 16px}.login{max-width:420px;margin:8vh auto;background:#fff;padding:25px;border-radius:18px;box-shadow:0 12px 40px #18334b12}
+h1{font-size:23px;margin:0 0 7px}p.muted{color:#748596;font-size:13px;margin:0 0 18px}
+input,textarea,select{width:100%;border:1px solid #dce6eb;border-radius:9px;padding:11px;font:inherit;background:#fff;color:#18334b;outline:none}input:focus,textarea:focus,select:focus{border-color:#0b9993}
+label{font-size:12px;font-weight:700;display:block;margin:12px 0 6px}.btn{border:0;border-radius:9px;padding:10px 14px;background:#087f83;color:white;font-weight:700;cursor:pointer}.btn.secondary{background:#e7f1f2;color:#087f83}.btn.danger{background:#fff0f0;color:#c03939}.btn.small{font-size:12px;padding:7px 10px}.top{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:17px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:18px}.stat,.panel{background:#fff;border:1px solid #e7eef1;border-radius:14px;padding:15px}.stat strong{font-size:25px;display:block}.stat span{font-size:12px;color:#748596}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.tab{background:#e7eff1;color:#31566b}.tab.active{background:#087f83;color:white}
+.list{display:grid;gap:10px}.item{background:#fff;border:1px solid #e4ecef;border-radius:12px;padding:13px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}.itemmain{flex:1;min-width:160px}.itemmain b{display:block;font-size:14px}.itemmain small{color:#748596;font-size:11px}
+.actions{display:flex;gap:6px;flex-wrap:wrap}.pill{font-size:10px;padding:4px 8px;border-radius:20px;background:#e8f7ef;color:#16804a}.pill.off{background:#fff0e9;color:#b65c24}
+.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 13px}.full{grid-column:1/-1}.preview{width:54px;height:54px;border-radius:12px;object-fit:cover;background:#eef5f5;border:1px solid #e0e8eb;margin-top:7px}
+.hidden{display:none!important}.notice{padding:10px 12px;border-radius:9px;background:#eef8f7;color:#087f83;font-size:13px;margin:12px 0}.error{background:#fff0f0;color:#b83232}
+@media(max-width:600px){.formgrid{grid-template-columns:1fr}.full{grid-column:auto}.shell{margin:16px auto}.stats{grid-template-columns:1fr 1fr}}
+</style></head><body>
+<header><div class="brand">JOS · SERVICE CONTROL</div><button id="logoutBtn" class="btn secondary hidden" onclick="logout()">Logout</button></header>
+<div class="shell">
+<section id="loginBox" class="login"><h1>Admin Login</h1><p class="muted">JOS Service Management Panel</p><label>Admin Password</label><input id="password" type="password" placeholder="Enter admin password"><button class="btn" style="width:100%;margin-top:15px" onclick="login()">Secure Login</button><div id="loginMsg"></div></section>
+<section id="app" class="hidden">
+ <div class="top"><div><h1>Service Dashboard</h1><p class="muted" style="margin:5px 0 0">Main এবং Sub Service এক জায়গা থেকে নিয়ন্ত্রণ করুন।</p></div><button class="btn" onclick="refresh()">↻ Refresh Data</button></div>
+ <div class="stats"><div class="stat"><strong id="mainCount">0</strong><span>Main Services</span></div><div class="stat"><strong id="subCount">0</strong><span>Sub Services</span></div></div>
+ <div class="tabs"><button class="btn tab active" id="tabMain" onclick="showTab('main')">Main Services</button><button class="btn tab" id="tabSub" onclick="showTab('sub')">Sub Services</button></div>
+ <div id="mainPanel" class="panel"><div class="top"><b>Manage Main Services</b><button class="btn" onclick="newMain()">＋ Add Main Service</button></div><div id="mainList" class="list"></div></div>
+ <div id="subPanel" class="panel hidden"><div class="top"><b>Manage Sub Services</b><button class="btn" onclick="newSub()">＋ Add Sub Service</button></div><div id="subList" class="list"></div></div>
+</section>
+</div>
+<div id="editor" class="hidden" style="position:fixed;inset:0;background:#102b4688;z-index:5;display:flex;align-items:center;justify-content:center;padding:14px">
+<div class="panel" style="width:min(600px,100%);max-height:92vh;overflow:auto">
+<div class="top"><b id="editorTitle">Add Service</b><button class="btn secondary" onclick="closeEditor()">✕</button></div>
+<div id="editorFields"></div><div class="actions" style="margin-top:16px"><button class="btn" onclick="saveEditor()">Save Service</button><button class="btn secondary" onclick="closeEditor()">Cancel</button></div><div id="editorMsg"></div>
+</div></div>
+<script>
+const API_URL="https://script.google.com/macros/s/AKfycbxLwGB6KmLSHyU1WaNoV-NnnJwXZWRwQneqT3hoS79z_DUbUdHbwj7e9Tj0FkT9ETkleA/exec";
+let token=sessionStorage.getItem("jos_admin_token")||"",data={mains:[],subs:[]},editorKind="",editingId="";
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function api(action,payload={}){return new Promise((resolve,reject)=>{
+ if(!API_URL.startsWith("https://"))return reject(Error("প্রথমে API_URL বসান"));
+ const cb="josadm_"+Date.now()+"_"+Math.floor(Math.random()*99999),s=document.createElement("script"),timer=setTimeout(()=>{clean();reject(Error("Server timeout"))},20000);
+ function clean(){clearTimeout(timer);delete window[cb];s.remove()}
+ window[cb]=r=>{clean();resolve(r)};s.onerror=()=>{clean();reject(Error("API connection failed"))};
+ s.src=API_URL+"?action="+encodeURIComponent(action)+"&callback="+cb+"&payload="+encodeURIComponent(JSON.stringify(payload));document.body.appendChild(s);
+})}
+function msg(el,text,bad=false){el.innerHTML='<div class="notice '+(bad?'error':'')+'">'+esc(text)+'</div>'}
+async function login(){const m=document.getElementById("loginMsg");try{const r=await api("adminLogin",{password:document.getElementById("password").value});if(!r.ok)throw Error(r.error);token=r.token;sessionStorage.setItem("jos_admin_token",token);showApp();await refresh()}catch(e){msg(m,e.message,true)}}
+function showApp(){document.getElementById("loginBox").classList.add("hidden");document.getElementById("app").classList.remove("hidden");document.getElementById("logoutBtn").classList.remove("hidden")}
+async function logout(){try{await api("adminLogout",{token})}catch(e){}token="";sessionStorage.removeItem("jos_admin_token");location.reload()}
+async function refresh(){try{const r=await api("adminData",{token});if(!r.ok)throw Error(r.error);data=r.data;render()}catch(e){if(/expired/i.test(e.message)){logout();return}alert(e.message)}}
+function render(){
+ document.getElementById("mainCount").textContent=data.mains.length;document.getElementById("subCount").textContent=data.subs.length;
+ document.getElementById("mainList").innerHTML=data.mains.map(m=>`<div class="item"><div class="itemmain"><b>${esc(m.ServiceName)}</b><small>${esc(m.MainID)} · ${data.subs.filter(s=>s.MainID===m.MainID).length} sub services</small></div><span class="pill ${m.Status==='Inactive'?'off':''}">${esc(m.Status)}</span><div class="actions"><button class="btn secondary small" onclick="newSub('${esc(m.MainID)}')">＋ Sub</button><button class="btn secondary small" onclick="editMain('${esc(m.MainID)}')">Edit</button><button class="btn danger small" onclick="toggleStatus('main','${esc(m.MainID)}','${m.Status==='Active'?'Inactive':'Active'}')">${m.Status==='Active'?'Disable':'Enable'}</button><button class="btn danger small" onclick="deleteRecord('main','${esc(m.MainID)}')">Delete</button></div></div>`).join("")||'<p class="muted">কোনো Main Service নেই।</p>';
+ document.getElementById("subList").innerHTML=data.subs.map(s=>{let parent=data.mains.find(m=>m.MainID===s.MainID);return `<div class="item"><div class="itemmain"><b>${esc(s.ServiceName)}</b><small>${esc(parent?.ServiceName||"Unknown")} · ${esc(s.SubID)}</small></div><span class="pill ${s.Status==='Inactive'?'off':''}">${esc(s.Status)}</span><div class="actions"><button class="btn secondary small" onclick="editSub('${esc(s.SubID)}')">Edit</button><button class="btn danger small" onclick="toggleStatus('sub','${esc(s.SubID)}','${s.Status==='Active'?'Inactive':'Active'}')">${s.Status==='Active'?'Disable':'Enable'}</button><button class="btn danger small" onclick="deleteRecord('sub','${esc(s.SubID)}')">Delete</button></div></div>`}).join("")||'<p class="muted">কোনো Sub Service নেই।</p>';
+}
+function showTab(t){document.getElementById("mainPanel").classList.toggle("hidden",t!=="main");document.getElementById("subPanel").classList.toggle("hidden",t!=="sub");document.getElementById("tabMain").classList.toggle("active",t==="main");document.getElementById("tabSub").classList.toggle("active",t==="sub")}
+function openEditor(kind,id="",defaultMainId=""){editorKind=kind;editingId=id;let m=kind==="main"?data.mains.find(x=>x.MainID===id):data.subs.find(x=>x.SubID===id);document.getElementById("editorTitle").textContent=(id?"Edit ":"Add ")+(kind==="main"?"Main Service":"Sub Service");
+ let html="";
+ if(kind==="main"){html=`<label>Service Name *</label><input id="fName" value="${esc(m?.ServiceName||"")}" placeholder="Example: ID Services"><label>Logo Image URL</label><input id="fLogo" value="${esc(m?.LogoURL||"")}" placeholder="https://example.com/logo.png" oninput="previewLogo()"><img id="logoPreview" class="preview" src="${esc(m?.LogoURL||"")}" onerror="this.style.display='none'"><label>Short Description</label><textarea id="fDesc" rows="2">${esc(m?.Description||"")}</textarea><div class="formgrid"><div><label>Card Background Color</label><input id="fColor" type="color" value="${esc(m?.BackgroundColor||"#EAF7F7")}"></div><div><label>Display Order</label><input id="fOrder" type="number" value="${esc(m?.SortOrder??0)}"></div></div>`}
+ else{html=`<label>Main Service *</label><select id="fMain">${data.mains.map(x=>`<option value="${esc(x.MainID)}" ${x.MainID===(m?.MainID||defaultMainId)?"selected":""}>${esc(x.ServiceName)}</option>`).join("")}</select><label>Sub Service Name *</label><input id="fName" value="${esc(m?.ServiceName||"")}" placeholder="Example: Aadhaar Card"><label>Website URL *</label><input id="fUrl" value="${esc(m?.ServiceURL||"")}" placeholder="https://..."><label>Short Description</label><textarea id="fDesc" rows="2">${esc(m?.Description||"")}</textarea><div class="formgrid"><div><label>Small Icon / Emoji</label><input id="fIcon" value="${esc(m?.Icon||"↗")}"></div><div><label>Display Order</label><input id="fOrder" type="number" value="${esc(m?.SortOrder??0)}"></div></div>`}
+ document.getElementById("editorFields").innerHTML=html;document.getElementById("editorMsg").innerHTML="";document.getElementById("editor").classList.remove("hidden");
+}
+function previewLogo(){let p=document.getElementById("logoPreview");p.src=document.getElementById("fLogo").value;p.style.display="block"}
+function newMain(){openEditor("main")}function newSub(mainId=""){if(!data.mains.length){alert("আগে Main Service তৈরি করুন।");return}openEditor("sub","",mainId)}
+function editMain(id){openEditor("main",id)}function editSub(id){openEditor("sub",id)}
+function closeEditor(){document.getElementById("editor").classList.add("hidden")}
+async function saveEditor(){let p={token,id:editingId};if(editorKind==="main")Object.assign(p,{name:document.getElementById("fName").value,logo:document.getElementById("fLogo").value,description:document.getElementById("fDesc").value,color:document.getElementById("fColor").value,sortOrder:document.getElementById("fOrder").value});else Object.assign(p,{mainId:document.getElementById("fMain").value,name:document.getElementById("fName").value,url:document.getElementById("fUrl").value,description:document.getElementById("fDesc").value,icon:document.getElementById("fIcon").value,sortOrder:document.getElementById("fOrder").value});
+ try{const r=await api(editorKind==="main"?"saveMain":"saveSub",p);if(!r.ok)throw Error(r.error);closeEditor();await refresh()}catch(e){msg(document.getElementById("editorMsg"),e.message,true)}}
+async function deleteRecord(kind,id){if(!confirm("আপনি কি নিশ্চিতভাবে এটি Delete করতে চান?"))return;try{const r=await api(kind==="main"?"deleteMain":"deleteSub",{token,id});if(!r.ok)throw Error(r.error);await refresh()}catch(e){alert(e.message)}}
+async function toggleStatus(kind,id,status){try{const r=await api("setStatus",{token,kind,id,status});if(!r.ok)throw Error(r.error);await refresh()}catch(e){alert(e.message)}}
+if(token){showApp();refresh()}
+</script></body></html>
